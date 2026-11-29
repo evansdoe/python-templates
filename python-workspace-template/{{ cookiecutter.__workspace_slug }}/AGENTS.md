@@ -58,3 +58,9 @@ section to a member; it would replace the root configuration.
 - One concern per branch; keep changes small enough to review in one sitting.
 - No drive-by changes: mention what you noticed, do not fix it unasked.
 - No secrets, credentials or personal data in code, tests, fixtures or docs.
+- A pull request that changes a member's `src/` adds a line under
+  `## [Unreleased]` in the root `CHANGELOG.md`, in the Keep a Changelog
+  section that fits and starting with the member name.
+{%- if cookiecutter.include_danger == "yes" %} Danger warns when
+  it is missing.
+{%- endif %}
