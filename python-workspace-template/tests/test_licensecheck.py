@@ -3,7 +3,8 @@
 licensecheck reads the `[project]` table in the folder it runs from. A virtual
 workspace root has none: older releases crash there, and newer ones report "No
 packages" and pass without checking anything. scripts/ci/run_licensecheck.py
-runs it in every member's folder instead.
+exports each member's own third-party dependencies and checks that list from
+the member's folder, which also covers a member that uses another member.
 """
 
 import importlib.util
@@ -59,6 +60,43 @@ def test_the_first_failure_decides_the_exit_status(cookies):
     assert module.combined([]) == 0
 
 
+
+def test_the_export_leaves_out_workspace_packages(cookies, tmp_path):
+    module = load(bake(cookies).project_path)
+    output = tmp_path / "requirements.txt"
+    assert module.export_command("ledger", output) == [
+        "uv",
+        "export",
+        "--package",
+        "ledger",
+        "--no-emit-workspace",
+        "--no-hashes",
+        "--no-default-groups",
+        "--format",
+        "requirements-txt",
+        "--output-file",
+        str(output),
+    ]
+
+
+def test_licensecheck_reads_the_exported_list(cookies, tmp_path):
+    module = load(bake(cookies).project_path)
+    output = tmp_path / "requirements.txt"
+    assert module.check_command(output, ["--zero"]) == [
+        sys.executable,
+        "-m",
+        "licensecheck",
+        "--requirements-paths",
+        str(output),
+        "--zero",
+    ]
+
+
+def test_the_package_name_comes_from_the_project_table(cookies, tmp_path):
+    module = load(bake(cookies).project_path)
+    write(tmp_path / "pyproject.toml", "[project]\nname = 'geo-core'\n")
+    assert module.package_name(tmp_path / "pyproject.toml") == "geo-core"
+
 def test_an_empty_workspace_has_nothing_to_check(cookies):
     root = bake(cookies).project_path
     result = subprocess.run([sys.executable, SCRIPT], cwd=root, capture_output=True, text=True, check=False)
@@ -112,3 +150,26 @@ def test_script_passes_the_workspace_ruff_rules(cookies):
             ["uvx", "ruff", *command, SCRIPT], cwd=root, capture_output=True, text=True, check=False
         )
         assert result.returncode == 0, result.stdout + result.stderr
+
+
+@pytest.mark.slow
+def test_integration_a_member_that_uses_another_member_is_checked(cookies):
+    root = bake(cookies).project_path
+    _add_member(root, "Geo Core", "library", dependency="attrs")
+    _add_member(root, "Ledger", "application", depends_on="geo-core")
+    sync = subprocess.run(
+        ["uv", "sync", "--all-packages", "--no-default-groups", "--group", "license"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        timeout=600,
+        check=False,
+    )
+    assert sync.returncode == 0, sync.stderr
+
+    result = _run(root)
+    output = result.stdout + result.stderr
+    assert result.returncode == 0, output
+    assert "Traceback" not in output
+    ledger = output.split("projects/ledger", 1)[1]
+    assert "attrs" in ledger, "the ledger run lists geo-core's third-party dependency"

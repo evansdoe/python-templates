@@ -386,8 +386,17 @@ def test_core_files_always_present(cookies):
 # Agent files: a short root AGENTS.md with the gate commands and pointers,
 # and a CLAUDE.md that imports it, whatever the CI platform
 # ──────────────────────────────────────────────────────────────────────────
-AGENTS_MD_MAX_LINES = 60
+AGENTS_MD_MAX_LINES = 64
 
+
+
+@pytest.mark.parametrize("include_danger", ["no", "yes"])
+def test_agents_md_asks_for_a_changelog_line(cookies, include_danger):
+    agents = (bake(cookies, include_danger=include_danger).project_path / "AGENTS.md").read_text()
+    rule = " ".join(agents.split("A pull request that changes", 1)[1].split("\n- ", 1)[0].split())
+    assert "a member's `src/` adds a line under `## [Unreleased]` in the root `CHANGELOG.md`" in rule
+    assert "starting with the member name" in rule
+    assert ("Danger warns when it is missing" in rule) == (include_danger == "yes")
 
 @pytest.mark.parametrize("include_architecture_docs", ["no", "yes"])
 @pytest.mark.parametrize("ci_platform", CI_PLATFORMS)
