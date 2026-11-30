@@ -105,6 +105,10 @@ dependency changes do not need it, but the existing tests must stay green.
   inactive test catch it once active? If not, add one.
 - Predict that the inactive list leaves the suite green, run it, and show the
   list at the test-list checkpoint.
+- The skip markers need `import pytest`, and lint removes that import once a
+  file's last marker is gone. Before adding inactive tests to an existing
+  file, check the import is there; otherwise the test-list gate fails on an
+  undefined `pytest`.
 
 ### One cycle per driving test
 1. **Choose.** Ask whether the next driving test will still fail. If an
